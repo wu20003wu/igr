@@ -7,9 +7,24 @@ def _seed_base_links(app_ctx):
     db.session.add(FixdConfig(link_name="A", TEST_MODE=0))
     db.session.add(FixdConfig(link_name="B", TEST_MODE=1))
     db.session.add(FixdConfig(link_name="AB", TEST_MODE=0))
-    db.session.add(FixdConfig(link_name="M0", TEST_MODE=0))  # FK target for MQD queue assign
     db.session.add(MqdConfig(link_name="M0"))
     db.session.commit()
+
+
+def test_mqd_in_link_resolved_without_fixd_entry(app_ctx):
+    """Routing matches MQD links via MqdConfig alone (not duplicated in FIXD)."""
+    _seed_base_links(app_ctx)
+    db.session.add(DbQueueAssign(link_name="A", queue_name="Q_A"))
+    db.session.add(
+        DbRoutingRules(rule_order=9, queue_name="Q_A", rule='IN_LINK = "M0"')
+    )
+    db.session.commit()
+
+    graph = build_graph_view()
+
+    assert "M0" in graph["routing_rules"]
+    assert graph["routing_rules"]["M0"][0]["target"] == "A"
+    assert FixdConfig.query.filter_by(link_name="M0").first() is None
 
 
 def test_fixd_and_mqd_and_hardcoded_nodes(app_ctx):

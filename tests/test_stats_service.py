@@ -1,7 +1,7 @@
 """Unit tests for services.stats_service with deterministic sample data."""
 from datetime import datetime, timedelta
 
-from models import DbMsg, FixdConfig, db
+from models import DbMsg, FixdConfig, MqdConfig, db
 from services.message_service import build_message_filters
 from services.stats_service import (
     get_grouped_stats,
@@ -86,6 +86,23 @@ def test_link_stats_incoming_outgoing_and_sort(app_ctx):
 
     totals = [row["total"] for row in stats]
     assert totals == sorted(totals, reverse=True)
+
+
+def test_link_stats_includes_mqd_links(app_ctx):
+    _add_link("A", test_mode=0)
+    db.session.add(MqdConfig(link_name="M0"))
+    t0 = datetime(2024, 1, 15, 10, 0, 0)
+    _add_msg("M0", "A", t0, t0 + timedelta(seconds=1), "35=D")
+    db.session.commit()
+
+    stats = get_link_stats()
+    by_name = {row["link_name"]: row for row in stats}
+
+    assert "M0" in by_name
+    assert by_name["M0"]["test_mode"] is None
+    assert by_name["M0"]["incoming"] == 1
+    assert by_name["M0"]["outgoing"] == 0
+    assert by_name["A"]["outgoing"] == 1
 
 
 def test_pie_chart_by_link(app_ctx):

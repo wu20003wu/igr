@@ -1,7 +1,7 @@
 """Statistics calculation and query logic."""
 from sqlalchemy import func
 
-from models import DbMsg, FixdConfig, db
+from models import DbMsg, FixdConfig, MqdConfig, db
 from services.message_service import query_filtered_messages
 from utils.fix_parser import extract_tag_value
 
@@ -90,6 +90,10 @@ def get_link_stats():
     link_to_mode_map = dict(
         db.session.query(FixdConfig.link_name, FixdConfig.TEST_MODE).all()
     )
+    # MQD links have no TEST_MODE; include them so IGS in/out filters list them
+    for (link_name,) in db.session.query(MqdConfig.link_name).all():
+        link_to_mode_map.setdefault(link_name, None)
+
     incoming = _get_incoming_counts_by_link()
     outgoing = _get_outgoing_counts_by_link()
 

@@ -33,30 +33,24 @@ class DbRoutingRules(db.Model):
 
 
 # neu: node hat cash, queue = warteschlange, jeder Link hat eine Warteschlange
+# link_name may refer to FIXD_CONFIG or MQD_CONFIG (no single-table FK)
 class DbQueueAssign(db.Model):
     __tablename__ = "DB_QUEUE_ASSIGN"
-    link_name = db.Column(db.String(50), db.ForeignKey("FIXD_CONFIG.link_name"), primary_key=True)
+    link_name = db.Column(db.String(50), primary_key=True)
     queue_name = db.Column(db.String(50), unique=True)
 
 
 # Neue Klasse für Real-Time Messages
+# in_link / out_link may refer to FIXD_CONFIG or MQD_CONFIG (no single-table FK)
 class DbMsg(db.Model):
     __tablename__ = "DB_MSG"
     SEQ_NR = db.Column(db.Integer, Sequence("msg_seq"), primary_key=True)
     msg_src = db.Column(db.String(50), nullable=True)
-    in_link = db.Column(db.String(50), db.ForeignKey("FIXD_CONFIG.link_name"), nullable=True)
+    in_link = db.Column(db.String(50), nullable=True)
     in_time = db.Column(timestamp_type, nullable=True)
-    out_link = db.Column(db.String(50), db.ForeignKey("FIXD_CONFIG.link_name"), nullable=True)
+    out_link = db.Column(db.String(50), nullable=True)
     out_time = db.Column(timestamp_type, nullable=True)
     fix_msg = db.Column(db.String(2048), nullable=True)
-
-    # Relationships to FixdConfig
-    in_link_relation = db.relationship(
-        "FixdConfig", foreign_keys=[in_link], backref="incoming_messages"
-    )
-    out_link_relation = db.relationship(
-        "FixdConfig", foreign_keys=[out_link], backref="outgoing_messages"
-    )
 
 
 def insert_sample_data():
@@ -65,10 +59,9 @@ def insert_sample_data():
         mqd_links = ["M0", "M1"]
         all_links = fixd_links + mqd_links
 
-        for link in all_links:
+        for link in fixd_links:
             db.session.add(FixdConfig(link_name=link, TEST_MODE=random.randint(0, 3)))
 
-        # Add MQD_CONFIG entries
         for mqd in mqd_links:
             db.session.add(MqdConfig(link_name=mqd))
 
@@ -96,10 +89,17 @@ def insert_sample_data():
         # 100 Nachrichten in chronologischer Reihenfolge generieren, mit diversifizierter Verteilung
         base_time = datetime.now() - timedelta(hours=1)
 
-        all_link_names = [link.link_name for link in FixdConfig.query.all()]
-        # Define weights to create a more diverse distribution of messages per link
         # 'A' and 'B' are high-traffic, 'C' and 'AB' medium, 'M0' and 'M1' low.
-        link_weights = [0.3, 0.3, 0.15, 0.15, 0.05, 0.05]
+        link_weights = {
+            "A": 0.3,
+            "B": 0.3,
+            "C": 0.15,
+            "AB": 0.15,
+            "M0": 0.05,
+            "M1": 0.05,
+        }
+        all_link_names = list(link_weights.keys())
+        weights = [link_weights[l] for l in all_link_names]
 
         for i in range(100):  # Generate 100 messages
             # Increment time randomly to make it more realistic
@@ -108,15 +108,14 @@ def insert_sample_data():
             base_time = in_time  # Update base time for the next message
 
             # Choose in_link based on weights
-            in_link = random.choices(all_link_names, weights=link_weights, k=1)[0]
+            in_link = random.choices(all_link_names, weights=weights, k=1)[0]
 
             # Determine out_link, making sure it's not the same as in_link
             out_link = None
             out_time = None
             if random.random() > 0.2:  # 80% chance it has been routed
                 possible_out_links = [l for l in all_link_names if l != in_link]
-                # Also use weights for out_link selection for more realism
-                possible_weights = [link_weights[all_link_names.index(l)] for l in possible_out_links]
+                possible_weights = [link_weights[l] for l in possible_out_links]
 
                 if possible_out_links:
                     out_link = random.choices(possible_out_links, weights=possible_weights, k=1)[0]
