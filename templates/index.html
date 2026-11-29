@@ -42,18 +42,21 @@
     </div>
   </div>
 
-  <!-- Füge nach dem cy div und vor der Tabelle ein -->
-  <div id="messageContainer" class="content-container">
+  <!-- Check-routing UI hidden for now (logic kept) — remove hidden to show again -->
+  <div id="messageContainer" class="content-container" hidden>
     <form id="messageForm" class="message-form">
       <div style="margin-bottom: 15px;">
-        <label for="message" style="display: block; margin-bottom: 5px; font-weight: bold;">Message:</label>
+        <label for="message" style="display: block; margin-bottom: 5px; font-weight: bold;">1. In-Link klicken · 2. Sample Message eingeben · 3. Check routing</label>
         <input type="text" id="message" name="message" 
                style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;"
-               placeholder="Gib deine Nachricht ein..."
+               placeholder="Enter your sample message here..."
                required>
       </div>
-      <!-- Neuer Clear-Button -->
-      <div style="display: flex; justify-content: flex-end; margin-top: -10px; margin-bottom: 15px;">
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: -10px; margin-bottom: 15px;">
+        <button type="button" id="checkRoutingButton"
+                style="padding: 6px 12px; background: #0074D9; color: white; border: none; border-radius: 4px; cursor: pointer;">
+          Check routing
+        </button>
         <button type="button" id="clearButton"
                 {% if not is_admin %}disabled{% endif %}
                 style="padding: 6px 12px; background: {% if is_admin %}#0074D9{% else %}#a0a0a0{% endif %}; color: white; border: none; border-radius: 4px; cursor: {% if is_admin %}pointer{% else %}not-allowed{% endif %}; transition: background 0.3s ease;{% if not is_admin %} opacity: 0.6;{% endif %}">
@@ -92,7 +95,7 @@
       <path fill="currentColor" d="M8 11h3v10h2V11h3l-4-4-4 4M4 3v2h16V3H4z"/>
     </svg>
   </button>
-  <button id="scrollToMessageBtn" class="scroll-nav-btn" title="Zum Nachrichtenfeld scrollen">
+  <button id="scrollToMessageBtn" class="scroll-nav-btn" title="Zur Tabelle scrollen">
     <svg width="24" height="24" viewBox="0 0 24 24" style="vertical-align: middle;">
       <path fill="currentColor" d="M4 3h18v2H4V3m0 4h12v2H4V7m0 4h18v2H4v-2m0 4h12v2H4v-2m0 4h18v2H4v-2"/>
     </svg>

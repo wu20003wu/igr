@@ -3,6 +3,17 @@
   var data = window.IGR_DATA || {};
   var clearMessageUrl = data.clearMessageUrl || "";
 
+  var graphApi = window.IGR.createGraph({
+    container: document.getElementById("cy"),
+    nodes: data.nodes || [],
+    edges: data.edges || [],
+    routingRules: data.routingRules || {},
+    reverseRoutingRules: data.reverseRoutingRules || {},
+    messageInput: document.getElementById("message"),
+    recenterBtn: document.getElementById("recenterBtn"),
+    validateRule: window.IGR.validateRule,
+  });
+
   function clearInput() {
     fetch(clearMessageUrl, {
       method: "POST",
@@ -12,6 +23,9 @@
       .then(function (response) {
         if (response.ok) {
           document.getElementById("message").value = "";
+          if (graphApi && typeof graphApi.clearRoutingFilter === "function") {
+            graphApi.clearRoutingFilter();
+          }
         } else {
           alert("Clear requires admin login.");
         }
@@ -26,27 +40,20 @@
     clearButton.addEventListener("click", clearInput);
   }
 
-  window.IGR.createGraph({
-    container: document.getElementById("cy"),
-    nodes: data.nodes || [],
-    edges: data.edges || [],
-    routingRules: data.routingRules || {},
-    reverseRoutingRules: data.reverseRoutingRules || {},
-    messageInput: document.getElementById("message"),
-    recenterBtn: document.getElementById("recenterBtn"),
-    validateRule: window.IGR.validateRule,
-  });
+  function runCheckRouting() {
+    if (graphApi && typeof graphApi.checkRouting === "function") {
+      graphApi.checkRouting();
+    }
+  }
+
+  var checkRoutingButton = document.getElementById("checkRoutingButton");
+  if (checkRoutingButton) {
+    checkRoutingButton.addEventListener("click", runCheckRouting);
+  }
 
   document.getElementById("messageForm").addEventListener("submit", function (e) {
     e.preventDefault();
-    var message = document.getElementById("message").value;
-
-    if (!message) {
-      alert("Bitte gib eine Nachricht ein");
-      return;
-    }
-
-    console.log("Sending:", { message: message });
+    runCheckRouting();
   });
 
   document.getElementById("scrollToGraphBtn").addEventListener("click", function () {
@@ -54,7 +61,7 @@
   });
 
   document.getElementById("scrollToMessageBtn").addEventListener("click", function () {
-    document.getElementById("messageContainer").scrollIntoView({ behavior: "smooth" });
+    document.getElementById("rulesTable").scrollIntoView({ behavior: "smooth" });
   });
 
   document.getElementById("scrollToBottomBtn").addEventListener("click", function () {

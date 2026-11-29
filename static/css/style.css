@@ -46,13 +46,13 @@
   border-radius: 4px;
 }
 .highlight-rule {
-  background-color: #fff3d0;
-  box-shadow: 0 0 8px rgba(255, 215, 0, 0.3);
+  background-color: #fde8c8;
+  box-shadow: 0 0 8px rgba(245, 167, 66, 0.35);
   position: relative;
 }
 .highlight-rule::after {
   content: "➤";
-  color: #ffd700;
+  color: #f5a742;
   position: absolute;
   right: 10px;
 }

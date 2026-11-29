@@ -30,6 +30,8 @@
           source: edge.source,
           target: edge.target,
           label: edge.label != null ? edge.label : "",
+          mx: 0,
+          my: 0,
         },
       });
     });
@@ -61,6 +63,7 @@
             "background-color": "#FF4136",
             shape: "hexagon",
             label: "IGT",
+            color: "#fff",
           },
         },
         {
@@ -69,6 +72,8 @@
             label: "data(label)",
             "font-size": 80,
             "text-rotation": "autorotate",
+            "text-margin-x": "data(mx)",
+            "text-margin-y": "data(my)",
             width: 3,
             "line-color": "#aaa",
             "curve-style": "unbundled-bezier",
@@ -85,17 +90,17 @@
         {
           selector: ".highlight-in",
           style: {
-            "line-color": "red",
-            "target-arrow-color": "red",
-            width: 5,
+            "line-color": "#f5a742",
+            "mid-target-arrow-color": "#e74c3c",
+            width: 10,
           },
         },
         {
           selector: ".highlight-out",
           style: {
-            "line-color": "green",
-            "target-arrow-color": "green",
-            width: 5,
+            "line-color": "#f5a742",
+            "mid-target-arrow-color": "#27ae60",
+            width: 10,
           },
         },
       ],
@@ -112,61 +117,90 @@
       },
     });
 
-    cy.on("tap", "edge", function (evt) {
-      var message = messageInput.value;
-      cy.edges().removeClass("highlight-in highlight-out").data("label", "");
-      var clickedEdge = evt.target;
-      var sourceNode = clickedEdge.data("source");
-      var targetNode = clickedEdge.data("target");
+    // Place label along the edge before the mid-arrow (toward source).
+    // Offsets live in data(mx)/data(my) so they survive style updates.
+    // Offset grows with label width so long texts still clear the arrow.
+    var LABEL_FONT_SIZE = 80;
+    var LABEL_ARROW_GAP = 100;
+    var labelMeasureCtx = null;
+    function estimateLabelWidth(text) {
+      if (!labelMeasureCtx) {
+        labelMeasureCtx = document.createElement("canvas").getContext("2d");
+      }
+      labelMeasureCtx.font = LABEL_FONT_SIZE + "px Inter, sans-serif";
+      return labelMeasureCtx.measureText(String(text)).width;
+    }
+    function applyLabelOffset(edge) {
+      var label = edge.data("label");
+      if (!label && label !== 0) {
+        edge.data({ mx: 0, my: 0 });
+        return;
+      }
+      var rs = edge._private.rscratch;
+      var dx = rs.midDispX;
+      var dy = rs.midDispY;
+      if (dx == null || dy == null || (dx === 0 && dy === 0)) {
+        var s = edge.sourceEndpoint();
+        var t = edge.targetEndpoint();
+        dx = t.x - s.x;
+        dy = t.y - s.y;
+      }
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var offset = LABEL_ARROW_GAP + estimateLabelWidth(label) / 2;
+      // Negative midDisp = toward source = before mid-target arrow
+      edge.data({
+        mx: (-dx / len) * offset,
+        my: (-dy / len) * offset,
+      });
+    }
+    function setEdgeLabel(edge, label) {
+      edge.data("label", label == null ? "" : String(label));
+      applyLabelOffset(edge);
+    }
+    function refreshLabeledEdgeOffsets() {
+      cy.edges().forEach(applyLabelOffset);
+    }
+    cy.on("drag dragfree", "node", function () {
+      // Wait until Cytoscape has recomputed edge geometry for the new positions
+      requestAnimationFrame(refreshLabeledEdgeOffsets);
+    });
 
-      console.log("Clicked edge:", sourceNode, "to", targetNode);
+    var lastInLink = null;
 
-      if (sourceNode === "Router") {
-        var targetLink = targetNode;
-        var rules = reverseRoutingRules[targetLink] || [];
+    function clearHighlights() {
+      cy.edges()
+        .removeClass("highlight-in highlight-out")
+        .data({ label: "", mx: 0, my: 0 });
+    }
 
-        var validRules =
-          message.trim() === ""
-            ? rules
-            : rules.filter(function (rule) {
-                return validateRule(rule, message, rule.source);
-              });
+    function highlightRuleRows(ruleOrders) {
+      document.querySelectorAll(".rule-row").forEach(function (row) {
+        row.classList.remove("highlight-rule");
+        if (ruleOrders.includes(Number(row.dataset.order))) {
+          row.classList.add("highlight-rule");
+        }
+      });
+    }
 
-        console.log("Valid reverse rules after filtering:", validRules);
+    function finishHighlight() {
+      cy.style().update();
+      requestAnimationFrame(refreshLabeledEdgeOffsets);
+    }
 
-        clickedEdge.addClass("highlight-out").data(
-          "label",
-          Array.from(
-            new Set(
-              validRules.map(function (r) {
-                return r.order;
-              })
-            )
-          ).join(", ")
-        );
+    function applyInLinkRouting(inLink, message) {
+      var inRules = routingRules[inLink] || [];
+      var validInRules =
+        !message || message.trim() === ""
+          ? inRules
+          : inRules.filter(function (rule) {
+              return validateRule(rule, message, inLink);
+            });
 
-        validRules.forEach(function (rule) {
-          var edgeId = rule.source + "_to_Router";
-          var originEdge = cy.getElementById(edgeId);
-          if (originEdge.length) {
-            originEdge.addClass("highlight-in").data("label", rule.order);
-          }
-        });
-      } else {
-        var inRules = routingRules[sourceNode] || [];
-        console.log("Rules for source node:", sourceNode, inRules);
-
-        var validInRules =
-          message.trim() === ""
-            ? inRules
-            : inRules.filter(function (rule) {
-                return validateRule(rule, message, sourceNode);
-              });
-
-        console.log("Valid rules after filtering:", validInRules);
-
-        clickedEdge.addClass("highlight-in").data(
-          "label",
+      var inEdge = cy.getElementById(inLink + "_to_Router");
+      if (inEdge.length) {
+        inEdge.addClass("highlight-in");
+        setEdgeLabel(
+          inEdge,
           Array.from(
             new Set(
               validInRules.map(function (r) {
@@ -175,33 +209,106 @@
             )
           ).join(", ")
         );
-
-        validInRules.forEach(function (rule) {
-          var outEdgeId = "Router_to_" + rule.target;
-          var targetEdge = cy.getElementById(outEdgeId);
-          if (targetEdge.length) {
-            targetEdge.addClass("highlight-out").data("label", rule.order);
-          }
-        });
       }
 
-      var edgeLabel = clickedEdge.data("label");
-      var ruleOrders = String(edgeLabel)
-        .split(",")
-        .map(Number)
-        .filter(function (n) {
-          return !isNaN(n);
-        });
-
-      document.querySelectorAll(".rule-row").forEach(function (row) {
-        row.classList.remove("highlight-rule");
-        if (ruleOrders.includes(Number(row.dataset.order))) {
-          row.classList.add("highlight-rule");
+      validInRules.forEach(function (rule) {
+        var outEdgeId = "Router_to_" + rule.target;
+        var targetEdge = cy.getElementById(outEdgeId);
+        if (targetEdge.length) {
+          targetEdge.addClass("highlight-out");
+          setEdgeLabel(targetEdge, String(rule.order));
         }
       });
 
-      cy.style().update();
+      var orders = validInRules.map(function (r) {
+        return r.order;
+      });
+      highlightRuleRows(orders);
+      finishHighlight();
+      return orders;
+    }
+
+    function applyOutLinkRouting(outLink, message) {
+      var rules = reverseRoutingRules[outLink] || [];
+      var validRules =
+        !message || message.trim() === ""
+          ? rules
+          : rules.filter(function (rule) {
+              return validateRule(rule, message, rule.source);
+            });
+
+      var outEdge = cy.getElementById("Router_to_" + outLink);
+      if (outEdge.length) {
+        outEdge.addClass("highlight-out");
+        setEdgeLabel(
+          outEdge,
+          Array.from(
+            new Set(
+              validRules.map(function (r) {
+                return r.order;
+              })
+            )
+          ).join(", ")
+        );
+      }
+
+      validRules.forEach(function (rule) {
+        var edgeId = rule.source + "_to_Router";
+        var originEdge = cy.getElementById(edgeId);
+        if (originEdge.length) {
+          originEdge.addClass("highlight-in");
+          setEdgeLabel(originEdge, String(rule.order));
+        }
+      });
+
+      var orders = Array.from(
+        new Set(
+          validRules.map(function (r) {
+            return r.order;
+          })
+        )
+      );
+      highlightRuleRows(orders);
+      finishHighlight();
+      return orders;
+    }
+
+    cy.on("tap", "edge", function (evt) {
+      clearHighlights();
+      var clickedEdge = evt.target;
+      var sourceNode = clickedEdge.data("source");
+      var targetNode = clickedEdge.data("target");
+
+      // Edge click always shows all routes; message filter only via checkRouting()
+      if (sourceNode === "Router") {
+        applyOutLinkRouting(targetNode, "");
+      } else {
+        lastInLink = sourceNode;
+        applyInLinkRouting(sourceNode, "");
+      }
     });
+
+    function checkRouting() {
+      if (!lastInLink) {
+        alert("Zuerst In-Link auswählen");
+        return false;
+      }
+      var message = messageInput.value;
+      if (!message || message.trim() === "") {
+        alert("Bitte gib eine Nachricht ein");
+        return false;
+      }
+      clearHighlights();
+      applyInLinkRouting(lastInLink, message);
+      return true;
+    }
+
+    function clearRoutingFilter() {
+      if (!lastInLink) return false;
+      clearHighlights();
+      applyInLinkRouting(lastInLink, "");
+      return true;
+    }
 
     if (recenterBtn) {
       recenterBtn.addEventListener("click", function () {
@@ -223,6 +330,14 @@
       cy.resize();
       cy.fit(null, 50);
     });
+
+    return {
+      checkRouting: checkRouting,
+      clearRoutingFilter: clearRoutingFilter,
+      getSelectedInLink: function () {
+        return lastInLink;
+      },
+    };
   }
 
   root.IGR = root.IGR || {};
